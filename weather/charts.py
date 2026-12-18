@@ -10,12 +10,14 @@ import matplotlib.pyplot as plt
 
 
 def drawCityChart(cityName, dailyRows, outputDir="charts"):
+    """Draw temperature and rain for one city, save it as a PNG and return the file path."""
     days = [date.fromisoformat(row["day"]) for row in dailyRows]
     minTemps = [row["minTemp"] for row in dailyRows]
     avgTemps = [row["avgTemp"] for row in dailyRows]
     maxTemps = [row["maxTemp"] for row in dailyRows]
-    rain = [row["totalRain"] or 0 for row in dailyRows]
+    rain = [row["totalRain"] for row in dailyRows]
 
+    # Two charts stacked on top of each other, temperature 3x taller than rain
     figure, (tempAxis, rainAxis) = plt.subplots(
         2, 1, figsize=(11, 7), sharex=True, gridspec_kw={"height_ratios": [3, 1]}
     )

@@ -4,14 +4,19 @@ import sqlite3
 
 
 class WeatherDatabase:
+    """Wraps the SQLite connection and the queries the dashboard needs."""
 
     def __init__(self, path="weather.db"):
+        """Open (or create) the database file and make sure the tables exist."""
         self.connection = sqlite3.connect(path)
+
+        # Lets us read columns by name, e.g. row["name"]
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.createTables()
 
     def createTables(self):
+        """Create the cities and readings tables if they aren't there yet."""
         self.connection.executescript("""
             CREATE TABLE IF NOT EXISTS cities (
                 id        INTEGER PRIMARY KEY,
@@ -45,41 +50,58 @@ class WeatherDatabase:
         return row["id"]
 
     def saveReadings(self, cityId, readings):
-        """Store readings. Fetching the same hours again just overwrites them, so re-running is safe."""
-        rows = [
-            (cityId, r["time"], r["temperature"], r["humidity"], r["precipitation"], r["windSpeed"])
-            for r in readings
-        ]
-        with self.connection:
-            self.connection.executemany(
+        """Store readings and return how many were saved.
+
+        The same hour fetched again overwrites the old row, so re-running a fetch is safe.
+        """
+        for reading in readings:
+            self.connection.execute(
                 "INSERT OR REPLACE INTO readings VALUES (?, ?, ?, ?, ?, ?)",
-                rows,
+                (
+                    cityId,
+                    reading["time"],
+                    reading["temperature"],
+                    reading["humidity"],
+                    reading["precipitation"],
+                    reading["windSpeed"],
+                ),
             )
-        return len(rows)
+
+        # One commit at the end is much faster than committing every row
+        self.connection.commit()
+        return len(readings)
 
     def getCities(self):
+        """Return every saved city, sorted by name."""
         return self.connection.execute("SELECT * FROM cities ORDER BY name").fetchall()
 
     def getCity(self, cityName):
+        """Find a city by name, ignoring case. Returns None if it isn't saved."""
         return self.connection.execute(
             "SELECT * FROM cities WHERE name = ? COLLATE NOCASE", (cityName,)
         ).fetchone()
 
     def getDailySummary(self, cityId, days=30):
-        """One row per day with min/avg/max temperature and total rain, oldest first."""
-        return self.connection.execute("""
-            SELECT substr(time, 1, 10)  AS day,
-                   MIN(temperature)     AS minTemp,
-                   AVG(temperature)     AS avgTemp,
-                   MAX(temperature)     AS maxTemp,
-                   SUM(precipitation)   AS totalRain,
-                   AVG(windSpeed)       AS avgWind
+        """Return one row per day with min/avg/max temperature and total rain, oldest first."""
+        # Newest first so LIMIT keeps the most recent days. TOTAL is like SUM but gives 0 instead of NULL
+        rows = self.connection.execute("""
+            SELECT substr(time, 1, 10)   AS day,
+                   MIN(temperature)      AS minTemp,
+                   AVG(temperature)      AS avgTemp,
+                   MAX(temperature)      AS maxTemp,
+                   TOTAL(precipitation)  AS totalRain,
+                   AVG(windSpeed)        AS avgWind
             FROM readings
             WHERE cityId = ?
             GROUP BY day
             ORDER BY day DESC
             LIMIT ?
-        """, (cityId, days)).fetchall()[::-1]
+        """, (cityId, days)).fetchall()
+
+        # Flip back to oldest first, which is what the trends and chart expect
+        rows.reverse()
+        return rows
 
     def close(self):
+        """Close the database connection."""
         self.connection.close()

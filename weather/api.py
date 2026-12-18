@@ -14,6 +14,7 @@ class WeatherApiError(Exception):
 
 
 def getJson(url, params):
+    """Send a GET request and return the JSON body, turning any failure into a WeatherApiError."""
     try:
         response = requests.get(url, params=params, timeout=requestTimeout)
         response.raise_for_status()
@@ -30,7 +31,11 @@ def getJson(url, params):
 
 
 def findCity(cityName):
-    """Turn a city name into coordinates. Returns a dict with name, country, latitude, longitude."""
+    """Look up a city's coordinates.
+
+    Returns a dict with name, country, latitude and longitude.
+    Raises WeatherApiError if no city matches.
+    """
     data = getJson(geocodeUrl, {"name": cityName, "count": 1})
     results = data.get("results")
 
@@ -47,7 +52,7 @@ def findCity(cityName):
 
 
 def fetchHourlyWeather(city, pastDays=30):
-    """Get hourly readings for the last `pastDays` days plus today, as a list of dicts."""
+    """Return hourly readings for the last pastDays days plus today, as a list of dicts."""
     params = {
         "latitude": city["latitude"],
         "longitude": city["longitude"],

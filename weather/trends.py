@@ -1,56 +1,93 @@
 """Works out trends from the daily summaries. Plain Python, no numpy needed."""
 
 
+def average(values):
+    """Return the mean of a list, or 0.0 if the list is empty."""
+    if len(values) == 0:
+        return 0.0
+    return sum(values) / len(values)
+
+
 def linearSlope(values):
-    """Least squares slope, i.e. how much the value changes per step on average."""
+    """Return the least squares slope, i.e. how much the value changes per step on average.
+
+    The x values are just the positions 0, 1, 2, ... so each step is one day.
+    """
     count = len(values)
     if count < 2:
         return 0.0
 
     meanX = (count - 1) / 2
-    meanY = sum(values) / count
+    meanY = average(values)
 
-    top = sum((x - meanX) * (y - meanY) for x, y in enumerate(values))
-    bottom = sum((x - meanX) ** 2 for x in range(count))
+    top = 0.0
+    bottom = 0.0
+    for x in range(count):
+        top += (x - meanX) * (values[x] - meanY)
+        bottom += (x - meanX) ** 2
+
     return top / bottom
 
 
-def average(values):
-    return sum(values) / len(values) if values else 0.0
-
-
 def describeTrend(slopePerDay):
+    """Turn a slope into a short phrase for the summary."""
     # Under a tenth of a degree a day is basically noise
     if abs(slopePerDay) < 0.1:
         return "holding steady"
-    return "warming up" if slopePerDay > 0 else "cooling down"
+    elif slopePerDay > 0:
+        return "warming up"
+    else:
+        return "cooling down"
 
 
 def analyseDays(dailyRows):
-    """Take rows from getDailySummary and boil them down to a few useful numbers."""
-    if not dailyRows:
+    """Boil the rows from getDailySummary down to a few useful numbers.
+
+    Returns a dict of stats, or None if there are no rows.
+    """
+    if len(dailyRows) == 0:
         return None
 
-    averages = [row["avgTemp"] for row in dailyRows]
+    averages = []
+    totalRain = 0.0
+    hottest = dailyRows[0]
+    coldest = dailyRows[0]
+    wettest = dailyRows[0]
+
+    for row in dailyRows:
+        averages.append(row["avgTemp"])
+        totalRain += row["totalRain"]
+
+        if row["maxTemp"] > hottest["maxTemp"]:
+            hottest = row
+        if row["minTemp"] < coldest["minTemp"]:
+            coldest = row
+        if row["totalRain"] > wettest["totalRain"]:
+            wettest = row
+
     slope = linearSlope(averages)
 
-    # Compare the most recent week against the week before it
+    # Compare the most recent 7 days against the 7 before them
     lastWeek = averages[-7:]
     weekBefore = averages[-14:-7]
+    lastWeekAvg = average(lastWeek)
 
-    hottest = max(dailyRows, key=lambda row: row["maxTemp"])
-    coldest = min(dailyRows, key=lambda row: row["minTemp"])
-    wettest = max(dailyRows, key=lambda row: row["totalRain"] or 0)
+    weekChange = None
+    if len(weekBefore) > 0:
+        weekChange = lastWeekAvg - average(weekBefore)
 
     return {
         "days": len(dailyRows),
         "averageTemp": average(averages),
         "slopePerDay": slope,
         "trend": describeTrend(slope),
-        "lastWeekAvg": average(lastWeek),
-        "weekChange": average(lastWeek) - average(weekBefore) if weekBefore else None,
-        "hottestDay": (hottest["day"], hottest["maxTemp"]),
-        "coldestDay": (coldest["day"], coldest["minTemp"]),
-        "wettestDay": (wettest["day"], wettest["totalRain"] or 0),
-        "totalRain": sum(row["totalRain"] or 0 for row in dailyRows),
+        "lastWeekAvg": lastWeekAvg,
+        "weekChange": weekChange,
+        "hottestDay": hottest["day"],
+        "hottestTemp": hottest["maxTemp"],
+        "coldestDay": coldest["day"],
+        "coldestTemp": coldest["minTemp"],
+        "wettestDay": wettest["day"],
+        "wettestRain": wettest["totalRain"],
+        "totalRain": totalRain,
     }

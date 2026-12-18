@@ -22,6 +22,21 @@ class TrendTests(unittest.TestCase):
     def testAnalyseEmpty(self):
         self.assertIsNone(analyseDays([]))
 
+    def testAnalyseFindsExtremes(self):
+        rows = [
+            {"day": "2026-01-01", "minTemp": 1, "avgTemp": 4, "maxTemp": 7, "totalRain": 0.0},
+            {"day": "2026-01-02", "minTemp": -2, "avgTemp": 3, "maxTemp": 9, "totalRain": 5.5},
+            {"day": "2026-01-03", "minTemp": 0, "avgTemp": 5, "maxTemp": 8, "totalRain": 1.0},
+        ]
+        stats = analyseDays(rows)
+
+        self.assertEqual(stats["hottestDay"], "2026-01-02")
+        self.assertEqual(stats["coldestDay"], "2026-01-02")
+        self.assertEqual(stats["wettestDay"], "2026-01-02")
+        self.assertAlmostEqual(stats["totalRain"], 6.5)
+        self.assertAlmostEqual(stats["averageTemp"], 4.0)
+        self.assertIsNone(stats["weekChange"])
+
 
 class DatabaseTests(unittest.TestCase):
 
@@ -36,6 +51,7 @@ class DatabaseTests(unittest.TestCase):
         self.database.close()
 
     def makeReading(self, time, temperature):
+        """Build a reading dict with sensible defaults for the fields we don't care about."""
         return {"time": time, "temperature": temperature, "humidity": 50, "precipitation": 0.5, "windSpeed": 10}
 
     def testSavingSameCityTwiceKeepsOneRow(self):
